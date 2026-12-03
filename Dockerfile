@@ -2,7 +2,8 @@
 # CGO is required (pkcs11 backend), so we build on a glibc toolchain and run on
 # glibc Debian slim.
 
-FROM golang:1.26-bookworm AS build
+# Go 1.26.11 and a patched bookworm runtime clear the stdlib and OS CVEs (INF-741).
+FROM golang:1.26.11-bookworm AS build
 WORKDIR /src
 
 # Cache module downloads separately from source.
@@ -15,13 +16,14 @@ COPY . .
 ARG KMS_VERSION=0.0.0-docker
 RUN mkdir -p /out && make build KMS_VERSION=$KMS_VERSION KMS_OUTPUT=/out/kms
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 # Runtime libraries for pkcs11 are opt-in via PKCS11=true.
 #            The packages below cover SoftHSM2 (software token) and OpenSC (smartcard
 #            /PIV). For a real HSM, COPY the vendor library in instead and point
 #            the config `module:` at it.
 ARG PKCS11=false
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends ca-certificates \
   && if [ "$PKCS11" = "true" ]; then \
   apt-get install -y --no-install-recommends softhsm2 opensc-pkcs11; \
   fi \
